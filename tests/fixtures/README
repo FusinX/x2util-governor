@@ -1,0 +1,6 @@
+# Integration fixtures
+
+The minimal integration fixtures are derived from the local CAF/WALT Linux
+4.14 SM8150 Realme tree at commit `1b77d5bd06d7efd9d863ef863071db07533516fc`.
+They contain only the Kconfig context and scheduler symbols needed to test the
+integration script; they are not replacement kernel source files.

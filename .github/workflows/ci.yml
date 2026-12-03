@@ -1,0 +1,17 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Math and governor host tests
+        run: make -C tests test
+      - name: Shellcheck integration script
+        run: shellcheck scripts/*.sh
+      - name: Integration fixture tests
+        run: bash tests/integration/test_integrate.sh

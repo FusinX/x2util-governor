@@ -1,12 +1,11 @@
 diff --git a/drivers/cpufreq/Kconfig b/drivers/cpufreq/Kconfig
 --- a/drivers/cpufreq/Kconfig
 +++ b/drivers/cpufreq/Kconfig
-@@ -111,5 +111,13 @@
- 	  governor will be 'performance'.
- 
+@@ -112,3 +112,12 @@
 +config CPU_FREQ_DEFAULT_GOV_X2UTIL
 +	bool "x2util"
 +	depends on SMP
++	depends on SCHED_WALT
 +	select CPU_FREQ_GOV_X2UTIL
 +	select CPU_FREQ_GOV_PERFORMANCE
 +	help
@@ -15,12 +14,11 @@ diff --git a/drivers/cpufreq/Kconfig b/drivers/cpufreq/Kconfig
  config CPU_FREQ_DEFAULT_GOV_INTERACTIVE
  	bool "interactive"
  	select CPU_FREQ_GOV_INTERACTIVE
-@@ -230,5 +230,17 @@
- 	  If in doubt, say N.
- 
+@@ -233,3 +233,16 @@
 +config CPU_FREQ_GOV_X2UTIL
 +	bool "'x2util' cpufreq policy governor"
 +	depends on CPU_FREQ && SMP
++	depends on SCHED_WALT
 +	select CPU_FREQ_GOV_ATTR_SET
 +	select IRQ_WORK
 +	help
@@ -36,7 +34,7 @@ diff --git a/drivers/cpufreq/Kconfig b/drivers/cpufreq/Kconfig
 diff --git a/kernel/sched/Makefile b/kernel/sched/Makefile
 --- a/kernel/sched/Makefile
 +++ b/kernel/sched/Makefile
-@@ -28,6 +28,7 @@ obj-$(CONFIG_SCHED_TUNE) += tune.o
+@@ -29,6 +29,7 @@ obj-$(CONFIG_SCHED_TUNE) += tune.o
  obj-$(CONFIG_CGROUP_CPUACCT) += cpuacct.o
  obj-$(CONFIG_CPU_FREQ) += cpufreq.o
  obj-$(CONFIG_CPU_FREQ_GOV_SCHEDUTIL) += cpufreq_schedutil.o

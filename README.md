@@ -43,6 +43,12 @@ Invalid `margin_pct` and `hispeed_load` values are rejected. The `pl` setting
 only affects the WALT predictive-load adjustment when the kernel's WALT
 utilization path is active.
 
+The effective hispeed utilization is
+`max * hispeed_freq * 100 / (cpuinfo_max_freq * margin_pct)`, preserving the
+hispeed request across margin changes. I/O-wait boost is clamped in utilization
+space to `hispeed_freq`; with a margin multiplier, the resulting effective
+ceiling can be `hispeed_freq * margin_pct / 100`.
+
 ## How to Install
 
 ### Prerequisites
@@ -68,7 +74,7 @@ For manual integration, copy the governor source and apply the wiring patch:
 cp /path/to/x2util-governor/kernel/sched/cpufreq_x2util.c \
   /path/to/kernel/source/kernel/sched/
 cd /path/to/kernel/source
-patch -p1 --fuzz=3 \
+patch -p1 -F0 \
   -i /path/to/x2util-governor/patches/0001-cpufreq-wire-x2util-governor.patch
 ```
 
@@ -84,6 +90,18 @@ scripts/kconfig/merge_config.sh -m .config \
   /path/to/x2util-governor/configs/x2util.config
 make olddefconfig
 ```
+
+For an out-of-tree build, use:
+
+```sh
+scripts/kconfig/merge_config.sh -O out -m out/.config \
+  /path/to/x2util-governor/configs/x2util.config
+make O=out olddefconfig
+```
+
+The persistent route for a release build is to add the two
+`CONFIG_CPU_FREQ_GOV_X2UTIL=y` and
+`CONFIG_CPU_FREQ_DEFAULT_GOV_X2UTIL=y` options to the device defconfig.
 
 Alternatively, enable `CONFIG_CPU_FREQ_GOV_X2UTIL=y` and
 `CONFIG_CPU_FREQ_DEFAULT_GOV_X2UTIL=y` in `menuconfig` or the device defconfig.
@@ -127,6 +145,15 @@ adb shell cat /sys/devices/system/cpu/cpufreq/policy7/x2util/iowait_boost_enable
 
 The expected governor name is `x2util`. If a policy path or tunable is missing,
 check the kernel config, driver policy layout, and init logs.
+
+**Before you rely on this:** vendor post-boot scripts or the performance HAL
+can rewrite the scaling governor or tunables after `sys.boot_completed`. HAL
+writes to `schedutil/` nodes will not find the tunables under `x2util/`; confirm
+the target ROM's startup scripts do not override the governor. Diff the target
+tree's `cpufreq_schedutil.c` against this governor to identify OEM hooks that
+must be ported or deliberately omitted. Confirm the target
+`cpufreq_driver_fast_switch()` implementation records CPUFreq transition
+statistics where required.
 
 ## Performance & Efficiency on the Realme X2 Pro
 

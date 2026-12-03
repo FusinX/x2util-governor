@@ -10,6 +10,7 @@ Module.symvers
 .tmp_versions/
 *.patch.rej
 *.orig
+tests/test_x2util_math
 *~
 .*.swp
 .*.swo

@@ -19,6 +19,7 @@
 #include <trace/events/power.h>
 #include <linux/sched/sysctl.h>
 #include "sched.h"
+#include "x2util_math.h"
 
 #define X2GOV_KTHREAD_PRIORITY	50
 #define DEFAULT_MARGIN_PCT	125
@@ -145,16 +146,9 @@ static bool x2gov_up_down_rate_limit(struct x2gov_policy *sg_policy, u64 time,
 	s64 delta_ns;
 
 	delta_ns = time - sg_policy->last_freq_update_time;
-
-	if (next_freq > sg_policy->next_freq &&
-	    delta_ns < sg_policy->up_rate_delay_ns)
-		return true;
-
-	if (next_freq < sg_policy->next_freq &&
-	    delta_ns < sg_policy->down_rate_delay_ns)
-		return true;
-
-	return false;
+	return x2util_rate_limited(sg_policy->next_freq, next_freq,
+				   delta_ns, sg_policy->up_rate_delay_ns,
+				   sg_policy->down_rate_delay_ns);
 }
 
 static inline bool use_pelt(void)
@@ -178,8 +172,8 @@ static inline bool conservative_pl(void)
 static unsigned long freq_to_util(struct x2gov_policy *sg_policy,
 				  unsigned int freq)
 {
-	return mult_frac(sg_policy->max, freq,
-			 sg_policy->policy->cpuinfo.max_freq);
+	return x2util_freq_to_util(sg_policy->max, freq,
+				   sg_policy->policy->cpuinfo.max_freq);
 }
 
 #define KHZ 1000
@@ -294,8 +288,9 @@ static unsigned int get_next_freq(struct x2gov_policy *sg_policy,
 	unsigned int freq = arch_scale_freq_invariant() ?
 				policy->cpuinfo.max_freq : policy->cur;
 
-	freq = mult_frac(freq, sg_policy->tunables->margin_pct, 100);
-	freq = freq * util / max;
+	freq = x2util_raw_next_freq(freq,
+				    sg_policy->tunables->margin_pct,
+				    util, max);
 	trace_sugov_next_freq(policy->cpu, util, max, freq);
 
 	if (freq == sg_policy->cached_raw_freq && sg_policy->next_freq != UINT_MAX)
@@ -463,9 +458,11 @@ static void x2gov_update_single(struct update_util_data *hook, u64 time,
 		x2gov_get_util(&util, &max, sg_cpu->cpu);
 		if (sg_policy->max != max) {
 			sg_policy->max = max;
-			hs_util = freq_to_util(sg_policy,
-					sg_policy->tunables->hispeed_freq);
-			hs_util = mult_frac(hs_util, TARGET_LOAD, 100);
+			hs_util = x2util_hispeed_util(
+				sg_policy->max,
+				sg_policy->tunables->hispeed_freq,
+				sg_policy->policy->cpuinfo.max_freq,
+				sg_policy->tunables->margin_pct);
 			sg_policy->hispeed_util = hs_util;
 		}
 
@@ -567,9 +564,11 @@ static void x2gov_update_shared(struct update_util_data *hook, u64 time,
 
 	if (sg_policy->max != max) {
 		sg_policy->max = max;
-		hs_util = freq_to_util(sg_policy,
-					sg_policy->tunables->hispeed_freq);
-		hs_util = mult_frac(hs_util, TARGET_LOAD, 100);
+		hs_util = x2util_hispeed_util(
+			sg_policy->max,
+			sg_policy->tunables->hispeed_freq,
+			sg_policy->policy->cpuinfo.max_freq,
+			sg_policy->tunables->margin_pct);
 		sg_policy->hispeed_util = hs_util;
 	}
 
@@ -800,9 +799,11 @@ static ssize_t hispeed_freq_store(struct gov_attr_set *attr_set,
 	tunables->hispeed_freq = val;
 	list_for_each_entry(sg_policy, &attr_set->policy_list, tunables_hook) {
 		raw_spin_lock_irqsave(&sg_policy->update_lock, flags);
-		hs_util = freq_to_util(sg_policy,
-					sg_policy->tunables->hispeed_freq);
-		hs_util = mult_frac(hs_util, TARGET_LOAD, 100);
+		hs_util = x2util_hispeed_util(
+			sg_policy->max,
+			sg_policy->tunables->hispeed_freq,
+			sg_policy->policy->cpuinfo.max_freq,
+			sg_policy->tunables->margin_pct);
 		sg_policy->hispeed_util = hs_util;
 		raw_spin_unlock_irqrestore(&sg_policy->update_lock, flags);
 	}

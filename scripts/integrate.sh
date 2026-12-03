@@ -22,6 +22,8 @@ fi
 
 cp "$repo_dir/kernel/sched/cpufreq_x2util.c" \
     "$kernel_src/kernel/sched/cpufreq_x2util.c"
+cp "$repo_dir"/kernel/sched/x2util_*.h \
+    "$kernel_src/kernel/sched/"
 
 if git -C "$kernel_src" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     if git -C "$kernel_src" apply --check "$patch_file"; then

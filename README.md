@@ -15,9 +15,9 @@ for vanilla mainline Linux 4.14.
 | Area | Stock `schedutil` | `x2util` |
 | --- | --- | --- |
 | Utilization margin | Uses the fixed 1.25x (`util + util/4`) headroom. | Replaces it with per-policy `margin_pct` (100–200%), allowing different margins per cluster. |
-| Asymmetric rate limiting | CAF versions may expose separate up/down delays; behavior and initialization vary by tree. | Exposes independent per-policy `up_rate_limit_us` and `down_rate_limit_us`; initializes `min_rate_limit_ns` at start and clears `cached_raw_freq` when rate-limited to avoid stale frequency holds. |
+| Asymmetric rate limiting | CAF versions may expose separate up/down delays; behavior and initialization vary by tree. | Exposes independent per-policy `up_rate_limit_us` and `down_rate_limit_us`; initializes `min_rate_limit_ns` at start, clears `cached_raw_freq` when rate-limited, and lets forced updates bypass down-move rate limiting. |
 | I/O-wait boost | Can let the boost component scale toward `policy->cpuinfo.max_freq`. | When `hispeed_freq` is nonzero, clamps the boost utilization to that frequency while keeping `iowait_boost_max` intact. |
-| WALT and hispeed | WALT behavior depends on the CAF kernel version and its scheduler configuration. | Retains CAF/WALT cycle tracking, `hispeed_freq`, `hispeed_load`, consistent `TARGET_LOAD` handling, and optional predictive-load (`pl`) adjustment. |
+| WALT and hispeed | WALT behavior depends on the CAF kernel version and its scheduler configuration. | Retains CAF/WALT cycle tracking, `hispeed_freq`, and `hispeed_load`; computes hispeed utilization using `margin_pct` and supports optional predictive-load (`pl`) adjustment. |
 | OSM fast switch | Uses the generic CPUFreq fast-switch API when supported, with a slow-switch worker otherwise. | Retains that scheduler-context fast-switch path for drivers such as Qualcomm `qcom-cpufreq-hw`; falls back to a bound `SCHED_FIFO` kthread when fast switch is unavailable. |
 
 These are implementation differences, not a guarantee of higher benchmark
@@ -31,8 +31,8 @@ Tunables are exposed per policy, typically under
 
 | Tunable | Range | Default | Description |
 | --- | --- | --- | --- |
-| `up_rate_limit_us` | 0 or greater | Policy transition delay | Minimum interval between upward frequency changes, in microseconds. |
-| `down_rate_limit_us` | 0 or greater | Policy transition delay | Minimum interval between downward frequency changes, in microseconds. |
+| `up_rate_limit_us` | 0–1000000 | Policy transition delay | Minimum interval between upward frequency changes, in microseconds; values above 1 second are rejected. |
+| `down_rate_limit_us` | 0–1000000 | Policy transition delay | Minimum interval between downward frequency changes, in microseconds; values above 1 second are rejected. |
 | `margin_pct` | 100–200 | 125 | Utilization headroom multiplier; 100 applies no extra margin. |
 | `hispeed_freq` | 0 or greater | 0 (disabled) | Hispeed frequency in kHz; also caps iowait-boost utilization when nonzero. |
 | `hispeed_load` | 0–100 | 90 | Load threshold used for the WALT hispeed adjustment. |
@@ -67,6 +67,21 @@ plain kernel source tarballs:
 ```sh
 ./scripts/integrate.sh /path/to/kernel/source
 ```
+
+The helper also supports:
+
+```sh
+./scripts/integrate.sh --dry-run /path/to/kernel/source
+./scripts/integrate.sh --strict /path/to/kernel/source
+./scripts/integrate.sh --verify-config /path/to/out \
+  /path/to/kernel/source
+```
+
+It detects already-integrated trees and applies the patch with zero-fuzz
+matching. Patch failures leave the tree unchanged. `--strict` makes missing
+preflight CAF/WALT symbols fatal, and `--verify-config` requires both
+`CONFIG_CPU_FREQ_GOV_X2UTIL=y` and
+`CONFIG_CPU_FREQ_DEFAULT_GOV_X2UTIL=y` in `OUT_DIR/.config`.
 
 For manual integration, copy the governor source and apply the wiring patch:
 
@@ -209,6 +224,27 @@ Phase 3 provides read-only measurement and profile generation tools:
 The capture and analysis tools do not declare either configuration better or
 worse unless a bootstrap 95% confidence interval excludes zero. They make no
 tuning recommendation and do not change the balanced profile.
+
+## Tests and Development
+
+Run the host arithmetic and integration suites from the repository:
+
+```sh
+make -C tests test
+bash tests/integration/test_integrate.sh
+bash -n scripts/integrate.sh
+git diff --check
+```
+
+The arithmetic suite checks the pure 64-bit kernel expressions against golden
+inline calculations, hispeed/margin identity, forced-update rate limiting,
+overflow behavior, and the iowait ceiling. The integration suite covers clean,
+rerun/idempotent, mismatched-context, strict-symbol, Git, tarball, and config
+verification cases.
+
+GitHub Actions CI runs the math suite, integration suite, shell syntax, and
+Python shell syntax checks. Kernel compilation and device capture are not
+performed in CI and require the target ARM64 toolchain and hardware.
 
 ## License
 

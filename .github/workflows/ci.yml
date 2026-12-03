@@ -15,3 +15,7 @@ jobs:
         run: shellcheck scripts/*.sh
       - name: Integration fixture tests
         run: bash tests/integration/test_integrate.sh
+      - name: Measurement tool syntax
+        run: |
+          bash -n scripts/*.sh tools/*.sh tests/integration/test_integrate.sh
+          python3 -m py_compile tools/analyze.py

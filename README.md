@@ -164,11 +164,13 @@ Realme X2 Pro's 90 Hz display and SM8150 4+3+1 topology: four Silver cores
 delays can help the governor respond within a frame interval; they do not
 guarantee that every frequency transition completes within that interval.
 
+<!-- x2util-profile:start -->
 | Cluster / policy | Up / down delay | Margin | Hispeed frequency / load | I/O-wait boost |
 | --- | --- | --- | --- | --- |
 | Silver / `policy0` | 500 / 20000 µs | 112% | 1209600 kHz / 90% | Enabled |
 | Gold / `policy4` | 500 / 10000 µs | 122% | 1612800 kHz / 85% | Enabled |
 | Prime / `policy7` | 1000 / 5000 µs | 125% | 1804800 kHz / 90% | Disabled |
+<!-- x2util-profile:end -->
 
 The short Silver and Gold upward delays are intended to improve responsiveness
 during scrolling and app launches, while their longer downward delays can avoid
@@ -187,6 +189,26 @@ These settings are starting points, not measured performance or power
 guarantees. Tune them for battery-first or gaming-first use and evaluate with
 repeatable workloads, frame-time measurements, power data, and sustained
 thermal behavior.
+
+## Measurement Tools
+
+Phase 3 provides read-only measurement and profile generation tools:
+
+- `tools/diff-vs-schedutil.sh <target-tree>` normalizes and diffs target
+  `cpufreq_schedutil.c` against `kernel/sched/cpufreq_x2util.c`.
+- `tools/x2util-dump.sh` collects device, policy, WALT, thermal, devfreq,
+  process, and stune state through ADB; unavailable nodes are reported.
+- `tools/gen-init.sh [profiles/balanced.conf]` regenerates
+  `init/init.x2util.rc` and the README profile table from one profile.
+- `tools/ab-capture.sh [--repetitions N] [--package PKG] <label> <workload> \
+  <out-dir>` captures CPUFreq, thermal, battery, and optional gfxinfo data.
+- `tools/analyze.py <A-dir> <B-dir> <out-dir>` produces CSV and Markdown
+  summaries with per-policy OPP residency, mean frequency, frame percentiles,
+  jank percentage, and a battery-side `V*I` energy proxy.
+
+The capture and analysis tools do not declare either configuration better or
+worse unless a bootstrap 95% confidence interval excludes zero. They make no
+tuning recommendation and do not change the balanced profile.
 
 ## License
 

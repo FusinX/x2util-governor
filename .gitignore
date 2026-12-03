@@ -11,6 +11,8 @@ Module.symvers
 *.patch.rej
 *.orig
 tests/test_x2util_math
+__pycache__/
+*.pyc
 *~
 .*.swp
 .*.swo

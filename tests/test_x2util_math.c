@@ -190,12 +190,13 @@ int main(void)
 	test_iowait_ceiling();
 
 	printf("Golden: %d failures\n", golden_failures);
-	printf("Test H [EXPECTED-FAIL]: %d failures\n", hispeed_failures);
-	printf("Test R [EXPECTED-FAIL]: %d failures\n", rate_failures);
+	printf("Test H: %d failures\n", hispeed_failures);
+	printf("Test R: %d failures\n", rate_failures);
 	printf("Test O: %d failures\n", overflow_failures);
 	printf("Test I: %d failures\n", iowait_failures);
 
-	if (golden_failures || overflow_failures || iowait_failures)
+	if (golden_failures || hispeed_failures || rate_failures ||
+	    overflow_failures || iowait_failures)
 		return 1;
 
 	return 0;

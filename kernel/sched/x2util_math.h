@@ -49,11 +49,12 @@ static inline unsigned long x2util_hispeed_util(unsigned long max,
 						unsigned int cpuinfo_max_freq,
 						unsigned int margin_pct)
 {
-	unsigned long hs_util;
+	u64 numerator;
+	u64 denominator;
 
-	(void)margin_pct;
-	hs_util = mult_frac(max, hispeed_freq, cpuinfo_max_freq);
-	return mult_frac(hs_util, 80, 100);
+	numerator = (u64)max * hispeed_freq * 100;
+	denominator = (u64)cpuinfo_max_freq * margin_pct;
+	return (unsigned long)(numerator / denominator);
 }
 
 static inline bool x2util_rate_limited(unsigned int prev_next_freq,
@@ -62,6 +63,9 @@ static inline bool x2util_rate_limited(unsigned int prev_next_freq,
 				       u64 up_ns,
 				       u64 down_ns)
 {
+	if (prev_next_freq == UINT_MAX)
+		return false;
+
 	if (next_freq > prev_next_freq && delta_ns < up_ns)
 		return true;
 

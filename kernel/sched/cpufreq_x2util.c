@@ -21,9 +21,7 @@
 #include "sched.h"
 #include "x2util_math.h"
 
-#define X2GOV_KTHREAD_PRIORITY	50
 #define DEFAULT_MARGIN_PCT	125
-#define TARGET_LOAD		80
 
 struct x2gov_tunables {
 	struct gov_attr_set attr_set;
@@ -47,7 +45,6 @@ struct x2gov_policy {
 	s64			min_rate_limit_ns;
 	s64			up_rate_delay_ns;
 	s64			down_rate_delay_ns;
-	s64 freq_update_delay_ns;
 	u64 last_ws;
 	u64 curr_cycles;
 	u64 last_cyc_update_time;
@@ -92,7 +89,6 @@ struct x2gov_cpu {
 };
 
 static DEFINE_PER_CPU(struct x2gov_cpu, x2gov_cpu);
-static unsigned int stale_ns;
 static DEFINE_PER_CPU(struct x2gov_tunables *, cached_tunables);
 
 /************************ Governor internals ***********************/
@@ -206,7 +202,7 @@ static void x2gov_calc_avg_cap(struct x2gov_policy *sg_policy, u64 curr_ws,
 	if (unlikely(!sysctl_sched_use_walt_cpu_util))
 		return;
 
-	BUG_ON(curr_ws < last_ws);
+	WARN_ON_ONCE(curr_ws < last_ws);
 	if (curr_ws <= last_ws)
 		return;
 
@@ -301,17 +297,10 @@ static unsigned int get_next_freq(struct x2gov_policy *sg_policy,
 
 static void x2gov_get_util(unsigned long *util, unsigned long *max, int cpu)
 {
-	struct rq *rq = cpu_rq(cpu);
 	unsigned long cfs_max;
 	struct x2gov_cpu *loadcpu = &per_cpu(x2gov_cpu, cpu);
 
 	cfs_max = arch_scale_cpu_capacity(NULL, cpu);
-
-	/*
-	 * CAF/WALT trees can replace this PELT base-utilization calculation
-	 * with cpu_util_freq() while retaining the output capacity in @max.
-	 */
-	*util = min(rq->cfs.avg.util_avg, cfs_max);
 	*max = cfs_max;
 
 	*util = boosted_cpu_util(cpu, &loadcpu->walt_load);
@@ -423,7 +412,8 @@ static void x2gov_walt_adjust(struct x2gov_cpu *sg_cpu, unsigned long *util,
 
 	if (sg_policy->tunables->pl) {
 		if (conservative_pl())
-			pl = mult_frac(pl, TARGET_LOAD, 100);
+			pl = mult_frac(pl, 100,
+				       sg_policy->tunables->margin_pct);
 		*util = max(*util, pl);
 	}
 }
@@ -453,6 +443,10 @@ static void x2gov_update_single(struct update_util_data *hook, u64 time,
 	raw_spin_lock(&sg_policy->update_lock);
 
 	if (flags & SCHED_CPUFREQ_RT_DL) {
+		/*
+		 * This branch is unreachable after flags strips RT/DL above;
+		 * retained only for inherited schedutil structure.
+		 */
 		next_f = policy->cpuinfo.max_freq;
 	} else {
 		x2gov_get_util(&util, &max, sg_cpu->cpu);
@@ -516,11 +510,16 @@ static unsigned int x2gov_next_freq_shared(struct x2gov_cpu *sg_cpu, u64 time)
 		 * idle now (and clear iowait_boost for it).
 		 */
 		delta_ns = last_freq_update_time - j_sg_cpu->last_update;
-		if (delta_ns > stale_ns) {
+		if (delta_ns > sched_ravg_window +
+		    (sched_ravg_window >> 3)) {
 			j_sg_cpu->iowait_boost = 0;
 			j_sg_cpu->iowait_boost_pending = false;
 			continue;
 		}
+		/*
+		 * Live through the SCHED_CPUFREQ_RT seed set in
+		 * x2gov_start(); it also covers deadline requests.
+		 */
 		if (j_sg_cpu->flags & SCHED_CPUFREQ_RT_DL)
 			return policy->cpuinfo.max_freq;
 
@@ -588,6 +587,10 @@ static void x2gov_update_shared(struct update_util_data *hook, u64 time,
 
 	if (x2gov_should_update_freq(sg_policy, time) &&
 		!(flags & SCHED_CPUFREQ_CONTINUE)) {
+		/*
+		 * This RT/DL branch is unreachable for normal updates:
+		 * flags are stripped in x2gov_update_shared() above.
+		 */
 		if (flags & SCHED_CPUFREQ_RT_DL)
 			next_f = sg_policy->policy->cpuinfo.max_freq;
 		else
@@ -663,14 +666,14 @@ static ssize_t up_rate_limit_us_show(struct gov_attr_set *attr_set, char *buf)
 {
 	struct x2gov_tunables *tunables = to_x2gov_tunables(attr_set);
 
-	return sprintf(buf, "%u\n", tunables->up_rate_limit_us);
+	return scnprintf(buf, PAGE_SIZE, "%u\n", tunables->up_rate_limit_us);
 }
 
 static ssize_t down_rate_limit_us_show(struct gov_attr_set *attr_set, char *buf)
 {
 	struct x2gov_tunables *tunables = to_x2gov_tunables(attr_set);
 
-	return sprintf(buf, "%u\n", tunables->down_rate_limit_us);
+	return scnprintf(buf, PAGE_SIZE, "%u\n", tunables->down_rate_limit_us);
 }
 
 static ssize_t up_rate_limit_us_store(struct gov_attr_set *attr_set,
@@ -680,7 +683,7 @@ static ssize_t up_rate_limit_us_store(struct gov_attr_set *attr_set,
 	struct x2gov_policy *sg_policy;
 	unsigned int rate_limit_us;
 
-	if (kstrtouint(buf, 10, &rate_limit_us))
+	if (kstrtouint(buf, 10, &rate_limit_us) || rate_limit_us > 1000000)
 		return -EINVAL;
 
 	tunables->up_rate_limit_us = rate_limit_us;
@@ -700,7 +703,7 @@ static ssize_t down_rate_limit_us_store(struct gov_attr_set *attr_set,
 	struct x2gov_policy *sg_policy;
 	unsigned int rate_limit_us;
 
-	if (kstrtouint(buf, 10, &rate_limit_us))
+	if (kstrtouint(buf, 10, &rate_limit_us) || rate_limit_us > 1000000)
 		return -EINVAL;
 
 	tunables->down_rate_limit_us = rate_limit_us;
@@ -746,11 +749,24 @@ static ssize_t margin_pct_store(struct gov_attr_set *attr_set,
 {
 	struct x2gov_tunables *tunables = to_x2gov_tunables(attr_set);
 	unsigned int value;
+	struct x2gov_policy *sg_policy;
+	unsigned long hs_util;
+	unsigned long flags;
 
 	if (kstrtouint(buf, 10, &value) || value < 100 || value > 200)
 		return -EINVAL;
 
 	tunables->margin_pct = value;
+	list_for_each_entry(sg_policy, &attr_set->policy_list, tunables_hook) {
+		raw_spin_lock_irqsave(&sg_policy->update_lock, flags);
+		hs_util = x2util_hispeed_util(
+			sg_policy->max,
+			sg_policy->tunables->hispeed_freq,
+			sg_policy->policy->cpuinfo.max_freq,
+			sg_policy->tunables->margin_pct);
+		sg_policy->hispeed_util = hs_util;
+		raw_spin_unlock_irqrestore(&sg_policy->update_lock, flags);
+	}
 
 	return count;
 }
@@ -795,6 +811,12 @@ static ssize_t hispeed_freq_store(struct gov_attr_set *attr_set,
 
 	if (kstrtouint(buf, 10, &val))
 		return -EINVAL;
+
+	list_for_each_entry(sg_policy, &attr_set->policy_list, tunables_hook) {
+		if (val && (val < sg_policy->policy->cpuinfo.min_freq ||
+			    val > sg_policy->policy->cpuinfo.max_freq))
+			return -EINVAL;
+	}
 
 	tunables->hispeed_freq = val;
 	list_for_each_entry(sg_policy, &attr_set->policy_list, tunables_hook) {
@@ -856,7 +878,7 @@ static struct kobj_type x2gov_tunables_ktype = {
 
 /********************** cpufreq governor interface *********************/
 
-struct cpufreq_governor cpufreq_gov_x2util;
+static struct cpufreq_governor cpufreq_gov_x2util;
 
 static struct x2gov_policy *x2gov_policy_alloc(struct cpufreq_policy *policy)
 {
@@ -1049,8 +1071,6 @@ static int x2gov_init(struct cpufreq_policy *policy)
 
 	policy->governor_data = sg_policy;
 	sg_policy->tunables = tunables;
-	stale_ns = sched_ravg_window + (sched_ravg_window >> 3);
-
 	x2gov_tunables_restore(policy);
 
 	ret = kobject_init_and_add(&tunables->attr_set.kobj, &x2gov_tunables_ktype,
@@ -1188,7 +1208,7 @@ static void x2gov_limits(struct cpufreq_policy *policy)
 	sg_policy->need_freq_update = true;
 }
 
-struct cpufreq_governor cpufreq_gov_x2util = {
+static struct cpufreq_governor cpufreq_gov_x2util = {
 	.name = "x2util",
 	.owner = THIS_MODULE,
 	.dynamic_switching = true,

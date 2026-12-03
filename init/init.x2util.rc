@@ -1,0 +1,24 @@
+on property:sys.boot_completed=1
+    write /sys/devices/system/cpu/cpufreq/policy0/scaling_governor x2util
+    write /sys/devices/system/cpu/cpufreq/policy0/x2util/up_rate_limit_us 500
+    write /sys/devices/system/cpu/cpufreq/policy0/x2util/down_rate_limit_us 20000
+    write /sys/devices/system/cpu/cpufreq/policy0/x2util/margin_pct 112
+    write /sys/devices/system/cpu/cpufreq/policy0/x2util/hispeed_freq 1209600
+    write /sys/devices/system/cpu/cpufreq/policy0/x2util/hispeed_load 90
+    write /sys/devices/system/cpu/cpufreq/policy0/x2util/iowait_boost_enable 1
+
+    write /sys/devices/system/cpu/cpufreq/policy4/scaling_governor x2util
+    write /sys/devices/system/cpu/cpufreq/policy4/x2util/up_rate_limit_us 500
+    write /sys/devices/system/cpu/cpufreq/policy4/x2util/down_rate_limit_us 10000
+    write /sys/devices/system/cpu/cpufreq/policy4/x2util/margin_pct 122
+    write /sys/devices/system/cpu/cpufreq/policy4/x2util/hispeed_freq 1612800
+    write /sys/devices/system/cpu/cpufreq/policy4/x2util/hispeed_load 85
+    write /sys/devices/system/cpu/cpufreq/policy4/x2util/iowait_boost_enable 1
+
+    write /sys/devices/system/cpu/cpufreq/policy7/scaling_governor x2util
+    write /sys/devices/system/cpu/cpufreq/policy7/x2util/up_rate_limit_us 1000
+    write /sys/devices/system/cpu/cpufreq/policy7/x2util/down_rate_limit_us 5000
+    write /sys/devices/system/cpu/cpufreq/policy7/x2util/margin_pct 125
+    write /sys/devices/system/cpu/cpufreq/policy7/x2util/hispeed_freq 1804800
+    write /sys/devices/system/cpu/cpufreq/policy7/x2util/hispeed_load 90
+    write /sys/devices/system/cpu/cpufreq/policy7/x2util/iowait_boost_enable 0

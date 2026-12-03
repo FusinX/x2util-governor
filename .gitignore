@@ -1,0 +1,16 @@
+*.o
+*.ko
+*.mod
+*.mod.c
+*.cmd
+*.order
+*.symvers
+modules.order
+Module.symvers
+.tmp_versions/
+*.patch.rej
+*.orig
+*~
+.*.swp
+.*.swo
+.DS_Store

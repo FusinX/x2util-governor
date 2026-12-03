@@ -1,0 +1,46 @@
+diff --git a/drivers/cpufreq/Kconfig b/drivers/cpufreq/Kconfig
+--- a/drivers/cpufreq/Kconfig
++++ b/drivers/cpufreq/Kconfig
+@@ -111,5 +111,13 @@
+ 	  governor will be 'performance'.
+ 
++config CPU_FREQ_DEFAULT_GOV_X2UTIL
++	bool "x2util"
++	depends on SMP
++	select CPU_FREQ_GOV_X2UTIL
++	select CPU_FREQ_GOV_PERFORMANCE
++	help
++	  Use the x2util CPUFreq governor by default.
++
+ config CPU_FREQ_DEFAULT_GOV_INTERACTIVE
+ 	bool "interactive"
+ 	select CPU_FREQ_GOV_INTERACTIVE
+@@ -230,5 +230,17 @@
+ 	  If in doubt, say N.
+ 
++config CPU_FREQ_GOV_X2UTIL
++	bool "'x2util' cpufreq policy governor"
++	depends on CPU_FREQ && SMP
++	select CPU_FREQ_GOV_ATTR_SET
++	select IRQ_WORK
++	help
++	  Scheduler utilization-based CPU frequency scaling governor
++	  with configurable utilization margin, hispeed, and iowait
++	  boost tunables.
++
++	  If in doubt, say N.
++
+ config CPU_FREQ_GOV_INTERACTIVE
+ 	tristate "'interactive' cpufreq policy governor"
+ 	depends on CPU_FREQ
+diff --git a/kernel/sched/Makefile b/kernel/sched/Makefile
+--- a/kernel/sched/Makefile
++++ b/kernel/sched/Makefile
+@@ -28,6 +28,7 @@ obj-$(CONFIG_SCHED_TUNE) += tune.o
+ obj-$(CONFIG_CGROUP_CPUACCT) += cpuacct.o
+ obj-$(CONFIG_CPU_FREQ) += cpufreq.o
+ obj-$(CONFIG_CPU_FREQ_GOV_SCHEDUTIL) += cpufreq_schedutil.o
++obj-$(CONFIG_CPU_FREQ_GOV_X2UTIL) += cpufreq_x2util.o
+ obj-$(CONFIG_MEMBARRIER) += membarrier.o
+ obj-$(CONFIG_SCHED_CORE_CTL) += core_ctl.o
+ obj-$(CONFIG_PSI) += psi.o
